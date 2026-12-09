@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spendwise Expense Tracker</title>
+<meta name="claude:search" content="A monthly budget and expense tracker in rupees. Set a monthly budget, log each expense with a category, note and date, and see how much is left, a safe amount to spend per day, spending by category and a day-by-day bar chart. Steel-grey control panel look with one large readout and red accents. Also called a spending log, money diary or budget app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday money tool, calm and exact
+   IDEA a control-panel gauge for your wallet: one dominant readout, thin strips beside it
+   PICTURE the huge "left this month" figure with a pace meter, category strips and a day-by-day bar chart
+   COLOUR steel ground, white panels, black readout, alarm red for the lead marks and overspend; night #16191c
+   TYPE Inter Tight 600/700 + Inter
+   LAYOUT laptop: readout 40% left, strips and chart right, form and log below; phone: readout, form, strips, chart, log */
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#1f2428);--ink:light-dark(#0d0f11,#eef1f3);--mute:light-dark(#56606a,#9aa3ab);--line:light-dark(#c2c9cf,#30373d);--red:light-dark(#d81f14,#ff4f42);--soft:light-dark(#eceff2,#262c31);--bar:light-dark(#3a4249,#7d8790)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h2{font-size:20px;margin-bottom:14px}
+.wrap{max-width:1240px;margin:0 auto;padding:20px max(4vw,16px) 56px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px}
+header h1{font-size:clamp(34px,5vw,48px)}
+header p{margin:6px 0 0;color:var(--mute)}
+.mnav{display:flex;align-items:center;gap:6px}
+.mnav b{min-width:9.5em;text-align:center;font-weight:600}
+.mnav button{width:44px;padding:0;font-size:20px}
+</style>
+<header>
+  <div><h1>Spendwise</h1><p>Every rupee this month, in one place.</p></div>
+  <div class="mnav"><button id="prev" aria-label="Previous month">‹</button><b id="mlabel" aria-live="polite">Month</b><button id="next" aria-label="Next month">›</button></div>
+</header>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-areas:"a b" "c d";gap:16px;margin-top:18px;align-items:start}
+.ra{grid-area:a}.rb{grid-area:b}.rc{grid-area:c;position:sticky;top:12px}.rd{grid-area:d}
+@media(max-width:780px){.grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"a" "c" "b" "d"}.rc{position:static}}
+.read{background:#0d0f11;color:#f4f6f8;border:1px solid #2a3036;border-radius:14px;padding:22px}
+.read .lab{color:#aab3bb;font-size:15px}
+.read .big{font-size:clamp(56px,9vw,92px);font-weight:700;margin:6px 0 8px}
+.read .big.over{color:#ff4f42}
+.meter{position:relative;height:16px;background:#2a3036;border-radius:8px;margin:18px 0 30px}
+.meter i{position:absolute;inset:0 auto 0 0;background:#f4f6f8;border-radius:8px;transition:width .5s}
+.meter i.hot{background:#ff4f42}
+.meter s{position:absolute;top:-6px;bottom:-6px;width:2px;background:#ff4f42;text-decoration:none}
+.meter s span{position:absolute;top:28px;left:50%;transform:translateX(-50%);font-size:13px;color:#aab3bb;white-space:nowrap}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-top:1px solid #2a3036;padding-top:14px}
+.figs b{display:block;font:700 24px/1.1 "Inter Tight",Inter,sans-serif}
+.figs span{font-size:13px;color:#aab3bb}
+.pace{margin:14px 0 0;font-size:15px;color:#d5dbe0}
+.bud{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;font-size:15px;color:#aab3bb}
+.bud input{width:8.5em;min-height:44px;border-radius:10px;border:1px solid #3a4249;background:#16191c;color:#fff;padding:0 10px}
+.bud button{background:#f4f6f8;color:#0d0f11;border:0;font-weight:600}
+.sample{margin:12px 0 0;font-size:13px;color:#aab3bb}
+</style>
+<div class="grid">
+<section class="read ra" aria-label="Summary">
+  <div class="lab" id="leftlab">Left this month</div>
+  <div class="big num" id="left">₹0</div>
+  <div class="mute" style="color:#aab3bb" id="sub">of ₹0 budget</div>
+  <div class="meter" aria-hidden="true"><i id="fill"></i><s id="tick"><span>today</span></s></div>
+  <div class="figs">
+    <div><b class="num" id="perday">₹0</b><span>Safe to spend a day</span></div>
+    <div><b class="num" id="dleft">0</b><span>Days left</span></div>
+    <div><b class="num" id="avg">₹0</b><span>Average a day so far</span></div>
+  </div>
+  <p class="pace" id="pace"></p>
+  <form class="bud" id="budf"><label for="budget">Monthly budget ₹</label><input id="budget" type="number" inputmode="numeric" min="0" step="1"><button type="submit">Save</button></form>
+  <p class="sample" id="samplenote" hidden>These are sample entries so you can see it working. Use Clear all below the log to start your own.</p>
+</section>
+
+<style>
+.cats{display:grid;gap:9px;margin-bottom:26px}
+.crow{display:grid;grid-template-columns:8.5em minmax(0,1fr) 5.5em 3em;gap:10px;align-items:center;font-size:15px}
+.crow .tr{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}
+.crow .tr i{display:block;height:100%;background:var(--bar);border-radius:6px}
+.crow:first-child .tr i{background:var(--red)}
+.crow .num{text-align:right}
+.days{display:flex;align-items:flex-end;gap:3px;height:150px;border-bottom:1px solid var(--line)}
+.days div{flex:1 1 0;height:100%;display:flex;align-items:flex-end}
+.days i{display:block;width:100%;background:var(--bar);border-radius:3px 3px 0 0;min-height:0}
+.days .t i{background:var(--red)}
+.dlab{display:flex;gap:3px;font-size:13px;color:var(--mute);margin-top:4px}
+.dlab span{flex:1 1 0;text-align:center;white-space:nowrap;overflow:visible}
+.note{font-size:15px;color:var(--mute);margin:-6px 0 12px}
+.empty{color:var(--mute);font-size:15px;margin:0}
+@media(max-width:520px){.crow{grid-template-columns:8.2em minmax(0,1fr) 4.6em;font-size:14px}.crow .pc{display:none}}
+</style>
+<section class="panel rb" aria-label="Breakdown">
+  <h2>Where it went</h2>
+  <div class="cats" id="cats"></div>
+  <h2>Day by day</h2>
+  <p class="note" id="dnote"></p>
+  <div class="days" id="days"></div>
+  <div class="dlab" id="dlab"></div>
+</section>
+
+<style>
+.f{display:grid;gap:14px}
+.f label.t{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.f input[type=number],.f input[type=text],.f input[type=date]{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 12px}
+.amt{position:relative}.amt span{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-weight:600;color:var(--mute)}
+.amt input{padding-left:28px!important;font-size:22px!important;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips input{position:absolute;opacity:0;pointer-events:none}
+.chips label{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:20px;font-size:15px;cursor:pointer}
+.chips input:checked+label{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.chips input:focus-visible+label{outline:3px solid var(--red);outline-offset:2px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.acts{display:flex;gap:10px}
+.go{background:var(--red);color:#fff;border:0;font-weight:600;flex:1}
+.err{color:var(--red);font-size:14px;margin:0;min-height:1em}
+</style>
+<section class="panel rc" aria-label="Add expense">
+  <h2 id="ftitle">Add expense</h2>
+  <form class="f" id="form" novalidate>
+    <div><label class="t" for="amt">Amount</label><div class="amt"><span>₹</span><input id="amt" type="number" inputmode="decimal" min="1" step="0.01" placeholder="0"></div></div>
+    <div><span class="t" style="display:block;font-size:14px;font-weight:600;margin-bottom:6px">Category</span><div class="chips" id="chips" role="radiogroup" aria-label="Category"></div></div>
+    <div class="two">
+      <div><label class="t" for="memo">Note</label><input id="memo" type="text" maxlength="60" placeholder="e.g. Lunch"></div>
+      <div><label class="t" for="date">Date</label><input id="date" type="date"></div>
+    </div>
+    <p class="err" id="err" role="alert"></p>
+    <div class="acts"><button class="go" type="submit" id="save">Add expense</button><button type="button" id="cancel" hidden>Cancel</button></div>
+  </form>
+</section>
+
+<style>
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.tools input,.tools select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 12px}
+.tools input{flex:1 1 12em}
+.day{display:flex;justify-content:space-between;font-size:14px;font-weight:600;color:var(--mute);padding:14px 0 6px;border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--soft)}
+.row b{font-weight:600;display:block;overflow-wrap:anywhere}
+.row small{color:var(--mute);font-size:13px}
+.row .num{font-weight:600;font-size:17px;text-align:right}
+.ib{width:44px;padding:0;display:grid;place-items:center;border-color:transparent;background:transparent}
+.ib svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2}
+.foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.toast[hidden]{display:none}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0d0f11;color:#fff;border-radius:12px;padding:6px 6px 6px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px #0004;max-width:calc(100% - 32px)}
+.toast button{background:#f4f6f8;color:#0d0f11;border:0;font-weight:600}
+</style>
+<section class="panel rd" aria-label="Log">
+  <h2>Log</h2>
+  <div class="tools"><input id="q" type="search" placeholder="Search notes" aria-label="Search notes"><select id="fcat" aria-label="Filter by category"></select></div>
+  <div id="list"></div>
+  <div class="foot"><button id="copy">Copy as CSV</button><button id="clear">Clear all</button></div>
+</section>
+</div>
+</div>
+<div class="toast" id="toast" hidden><span id="tmsg"></span><button id="undo">Undo</button></div>
+
+<script>
+{
+const CATS=[['food','Food'],['travel','Travel'],['study','Books & study'],['hostel','Rent & hostel'],['recharge','Recharge & net'],['fun','Fun'],['shop','Shopping'],['other','Other']];
+const CN=Object.fromEntries(CATS);
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const KEY='kharcha-v1';
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const dstr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>dstr(new Date());
+const parse=s=>{const p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2])};
+const rs=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+function seed(){
+  const t=new Date(),y=t.getFullYear(),m=t.getMonth(),d=t.getDate();
+  const rows=[[1,'hostel',2500,'Hostel mess fee'],[1,'recharge',299,'Mobile recharge'],[2,'food',60,'Chai and samosa'],[2,'travel',40,'Auto to college'],[3,'study',450,'Practice book'],[3,'food',180,'Lunch with friends'],[4,'food',45,'Chai'],[5,'fun',250,'Movie ticket'],[5,'travel',120,'Bus home'],[6,'shop',399,'T-shirt'],[6,'food',90,'Momos'],[7,'study',35,'Photocopies'],[7,'food',150,'Dinner outside'],[8,'recharge',149,'Data pack'],[8,'food',70,'Fruit'],[9,'food',120,'Canteen lunch'],[9,'travel',30,'Auto'],[10,'fun',199,'Cricket match snacks'],[11,'food',85,'Chai and biscuits'],[12,'study',220,'Notebook and pens']];
+  return rows.filter(r=>r[0]<=d).map((r,i)=>({id:uid()+i,date:dstr(new Date(y,m,r[0])),cat:r[1],amt:r[2],note:r[3],at:i}));
+}
+let S=null;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S.items))S={budget:8000,budgets:{},items:seed(),sample:true};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const now=new Date();
+const V={y:now.getFullYear(),m:now.getMonth()};
+let editing=null,lastDel=null,tTimer=0,clearArm=0;
+
+$('chips').innerHTML=CATS.map(([k,n],i)=>`<input type="radio" name="cat" id="c-${k}" value="${k}"${i?'':' checked'}><label for="c-${k}">${n}</label>`).join('');
+$('fcat').innerHTML='<option value="">All categories</option>'+CATS.map(([k,n])=>`<option value="${k}">${n}</option>`).join('');
+$('date').value=today();
+
+function render(){
+  const ym=V.y+'-'+pad(V.m+1);
+  $('mlabel').textContent=MON[V.m]+' '+V.y;
+  const mon=S.items.filter(i=>i.date.startsWith(ym));
+  const spent=mon.reduce((a,i)=>a+i.amt,0);
+  const B=S.budgets[ym]??S.budget;
+  const left=B-spent;
+  const dim=new Date(V.y,V.m+1,0).getDate();
+  const t=new Date();
+  const cur=t.getFullYear()===V.y&&t.getMonth()===V.m;
+  const past=V.y<t.getFullYear()||(V.y===t.getFullYear()&&V.m<t.getMonth());
+  const elapsed=cur?t.getDate():past?dim:0;
+  const dl=cur?dim-t.getDate()+1:past?0:dim;
+  $('leftlab').textContent=left>=0?(past?'Left over that month':'Left this month'):'Over budget by';
+  $('left').textContent=rs(Math.abs(left));
+  $('left').classList.toggle('over',left<0);
+  $('sub').textContent=`of ${rs(B)} budget · ${rs(spent)} spent`;
+  const sp=B?Math.min(100,spent/B*100):100;
+  $('fill').style.width=sp+'%';
+  $('fill').classList.toggle('hot',left<0);
+  $('tick').hidden=!cur;
+  $('tick').style.left=(elapsed/dim*100)+'%';
+  $('perday').textContent=dl?rs(Math.max(0,left)/dl):'—';
+  $('dleft').textContent=dl;
+  $('avg').textContent=elapsed?rs(spent/elapsed):'—';
+  const p=Math.round(B?spent/B*100:0),q=Math.round(elapsed/dim*100);
+  $('pace').textContent=cur?`You have used ${p}% of your budget in ${q}% of the month. `+(left<0?'You are over budget.':p>q+5?'Spending faster than planned.':p<q-5?'Comfortably under pace.':'Right on pace.'):past?`Month closed: ${rs(spent)} spent of ${rs(B)}.`:'This month has not started yet.';
+  $('budget').value=B;
+  $('samplenote').hidden=!S.sample;
+
+  const tot={};mon.forEach(i=>tot[i.cat]=(tot[i.cat]||0)+i.amt);
+  const cs=Object.entries(tot).sort((a,b)=>b[1]-a[1]);
+  const mx=cs.length?cs[0][1]:1;
+  $('cats').innerHTML=cs.length?cs.map(([k,v])=>`<div class="crow"><span>${CN[k]||'Other'}</span><div class="tr"><i style="width:${v/mx*100}%"></i></div><span class="num">${rs(v)}</span><span class="num mute pc">${Math.round(v/spent*100)}%</span></div>`).join(''):'<p class="empty">No expenses this month yet.</p>';
+
+  const days=Array(dim).fill(0);mon.forEach(i=>days[parse(i.date).getDate()-1]+=i.amt);
+  const dm=Math.max(...days);
+  const bi=days.indexOf(dm);
+  $('dnote').textContent=dm?`Biggest day: ${bi+1} ${MON[V.m].slice(0,3)}, ${rs(dm)}`:'Bars appear as you log expenses.';
+  $('days').innerHTML=days.map((v,i)=>`<div class="${cur&&i+1===t.getDate()?'t':''}" title="${i+1} ${MON[V.m].slice(0,3)}: ${rs(v)}"><i style="height:${dm?v/dm*100:0}%"></i></div>`).join('');
+  $('dlab').innerHTML=days.map((v,i)=>`<span>${i===0||(i+1)%5===0?i+1:''}</span>`).join('');
+
+  const q2=$('q').value.trim().toLowerCase(),fc=$('fcat').value;
+  const rows=mon.filter(i=>(!fc||i.cat===fc)&&(!q2||i.note.toLowerCase().includes(q2)||(CN[i.cat]||'').toLowerCase().includes(q2))).sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
+  if(!rows.length){$('list').innerHTML=`<p class="empty">${mon.length?'Nothing matches that search.':'No expenses logged for this month.'}</p>`;return}
+  let html='',cd='';
+  const dayTot={};rows.forEach(i=>dayTot[i.date]=(dayTot[i.date]||0)+i.amt);
+  for(const i of rows){
+    if(i.date!==cd){cd=i.date;const d=parse(cd);html+=`<div class="day"><span>${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()].slice(0,3)}</span><span class="num">${rs(dayTot[cd])}</span></div>`}
+    html+=`<div class="row"><div><b>${esc(i.note||CN[i.cat])}</b><small>${CN[i.cat]||'Other'}</small></div><span class="num">${rs(i.amt)}</span><div style="display:flex"><button class="ib" data-e="${esc(i.id)}" aria-label="Edit ${esc(i.note)}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button class="ib" data-d="${esc(i.id)}" aria-label="Delete ${esc(i.note)}"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button></div></div>`;
+  }
+  $('list').innerHTML=html;
+}
+
+function resetForm(){editing=null;$('form').reset();$('date').value=today();document.querySelector('#chips input').checked=true;$('ftitle').textContent='Add expense';$('save').textContent='Add expense';$('cancel').hidden=true;$('err').textContent=''}
+
+$('form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const amt=Math.round(parseFloat($('amt').value)*100)/100;
+  const date=$('date').value;
+  if(!(amt>0)){$('err').textContent='Enter an amount above zero.';$('amt').focus();return}
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){$('err').textContent='Pick a date.';return}
+  const cat=document.querySelector('#chips input:checked').value;
+  const note=$('memo').value.trim();
+  if(editing){const it=S.items.find(i=>i.id===editing);if(it)Object.assign(it,{amt,cat,note,date})}
+  else S.items.push({id:uid(),amt,cat,note,date,at:Date.now()});
+  const d=parse(date);V.y=d.getFullYear();V.m=d.getMonth();
+  save();resetForm();render();$('amt').focus();
+});
+$('cancel').onclick=resetForm;
+$('list').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.e){const it=S.items.find(i=>i.id===b.dataset.e);if(!it)return;editing=it.id;$('amt').value=it.amt;$('memo').value=it.note;$('date').value=it.date;$('c-'+it.cat).checked=true;$('ftitle').textContent='Edit expense';$('save').textContent='Save changes';$('cancel').hidden=false;$('form').scrollIntoView({behavior:'smooth',block:'center'});$('amt').focus({preventScroll:true})}
+  if(b.dataset.d){const ix=S.items.findIndex(i=>i.id===b.dataset.d);if(ix<0)return;lastDel={it:S.items[ix],ix};S.items.splice(ix,1);save();render();toast(`Deleted ${lastDel.it.note||CN[lastDel.it.cat]}`)}
+});
+function toast(m){$('tmsg').textContent=m;$('toast').hidden=false;clearTimeout(tTimer);tTimer=setTimeout(()=>{$('toast').hidden=true;lastDel=null},6000)}
+$('undo').onclick=()=>{if(lastDel){if(Array.isArray(lastDel.all))S.items=lastDel.all;else S.items.splice(lastDel.ix,0,lastDel.it);if(lastDel.sample)S.sample=true;save();render()}lastDel=null;$('toast').hidden=true};
+$('budf').addEventListener('submit',e=>{e.preventDefault();const v=Math.round(parseFloat($('budget').value));if(!(v>=0))return;const ym=V.y+'-'+pad(V.m+1);S.budgets[ym]=v;S.budget=v;save();render()});
+$('prev').onclick=()=>{V.m--;if(V.m<0){V.m=11;V.y--}render()};
+$('next').onclick=()=>{V.m++;if(V.m>11){V.m=0;V.y++}render()};
+$('q').oninput=render;$('fcat').onchange=render;
+$('copy').onclick=async()=>{
+  const rows=[...S.items].sort((a,b)=>a.date.localeCompare(b.date)).map(i=>[i.date,CN[i.cat]||'Other','"'+String(i.note).replace(/"/g,'""')+'"',i.amt].join(','));
+  try{await navigator.clipboard.writeText('Date,Category,Note,Amount\n'+rows.join('\n'));$('copy').textContent='Copied'}catch(e){$('copy').textContent='Copy blocked here'}
+  setTimeout(()=>$('copy').textContent='Copy as CSV',2000);
+};
+$('clear').onclick=()=>{
+  if(!clearArm){clearArm=setTimeout(()=>{clearArm=0;$('clear').textContent='Clear all'},4000);$('clear').textContent='Tap again to clear everything';return}
+  clearTimeout(clearArm);clearArm=0;$('clear').textContent='Clear all';
+  lastDel={all:S.items,sample:S.sample};S.items=[];S.sample=false;save();resetForm();render();toast('Cleared all expenses');
+};
+render();
+}
+</script>
+</body>
+</html>
